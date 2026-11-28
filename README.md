@@ -124,6 +124,34 @@ Each release includes:
    go build
    ```
 
+### With Docker
+
+1. Clone the repository and create your config files:
+
+   ```bash
+   git clone https://github.com/CyTechNomad/discord-audio-bridge.git
+   cd discord-audio-bridge
+   cp .env.example .env
+   cp config.yaml.example config.yaml
+   ```
+
+2. Edit `.env` with your Discord bot token
+
+3. Run with Docker Compose:
+
+   ```bash
+   docker compose up -d
+   ```
+
+   Or build and run manually:
+
+   ```bash
+   docker build -t discord-audio-bridge .
+   docker run -p 8080:8080 --env-file .env -v ./config.yaml:/app/config.yaml:ro discord-audio-bridge
+   ```
+
+4. Open http://localhost:8080 in your browser
+
 ## Usage
 
 1. Start the server:
