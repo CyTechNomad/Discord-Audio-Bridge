@@ -156,6 +156,10 @@ Each release includes:
 
 4. Open http://localhost:8080 in your browser
 
+> **Note:** If you change `server.port` in `config.yaml`, update the port mapping accordingly (e.g., `-p 9000:9000` for port 9000).
+
+> **Restart Behavior:** The Docker Compose configuration uses `restart: on-failure`, which means the container will automatically restart if it crashes, but will stay stopped when you use the shutdown button in the web UI.
+
 ## Usage
 
 1. Start the server:
