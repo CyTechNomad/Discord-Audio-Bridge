@@ -16,6 +16,7 @@ This is a BYOB (Bring Your Own Bot) application that creates a bridge between We
 - Discord voice channel integration with DAVE (E2EE) protocol support
 - Automatic Opus codec handling
 - Web-based control interface
+- Dynamic server/channel selection from the web UI
 - YouTube audio mixer with search and playlist support
 
 ## Requirements
@@ -50,9 +51,37 @@ cp .env.example .env
 | Variable | Description | Required |
 |----------|-------------|----------|
 | `DISCORD_BOT_TOKEN` | Your Discord bot token | Yes |
-| `DISCORD_GUILD_ID` | Discord server ID | Yes |
-| `DISCORD_CHANNEL_ID` | Voice channel ID | Yes |
+| `DISCORD_GUILD_ID` | Discord server ID (for auto-join) | No |
+| `DISCORD_CHANNEL_ID` | Voice channel ID (for auto-join) | No |
 | `YOUTUBE_API_KEY` | YouTube Data API key | No |
+
+> **Note:** `DISCORD_GUILD_ID` and `DISCORD_CHANNEL_ID` are optional. If not set, you can select the server and voice channel from the web UI.
+
+## Configuration File
+
+For additional settings, copy the example config file:
+
+```bash
+cp config.yaml.example config.yaml
+```
+
+| Setting | Description | Default |
+|---------|-------------|---------|
+| `server.port` | Web server port | `8080` |
+| `server.static_dir` | Static files directory | `./static` |
+| `webrtc.stun_servers` | STUN servers for NAT traversal | Google's public STUN |
+
+Example `config.yaml`:
+
+```yaml
+server:
+  port: 8080
+  static_dir: "./static"
+
+webrtc:
+  stun_servers:
+    - "stun:stun.l.google.com:19302"
+```
 
 ## Download
 
@@ -115,7 +144,11 @@ Each release includes:
    http://localhost:8080/mixer.html
    ```
 
-3. Grant permissions to capture tab audio in your browser and begin streaming to Discord
+3. Select a Discord server and voice channel from the dropdown menus (if not configured in `.env`)
+
+4. Click "Connect" to join the voice channel
+
+5. Click "Start Streaming" and grant permission to capture tab audio
 
 ## Development
 
