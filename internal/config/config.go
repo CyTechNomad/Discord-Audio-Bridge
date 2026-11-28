@@ -123,12 +123,8 @@ func (c *Config) Validate() []string {
 	if c.DiscordBotToken == "" || c.DiscordBotToken == placeholders["DISCORD_BOT_TOKEN"] {
 		missing = append(missing, "DISCORD_BOT_TOKEN")
 	}
-	if c.DiscordGuildID == "" || c.DiscordGuildID == placeholders["DISCORD_GUILD_ID"] {
-		missing = append(missing, "DISCORD_GUILD_ID")
-	}
-	if c.DiscordChannelID == "" || c.DiscordChannelID == placeholders["DISCORD_CHANNEL_ID"] {
-		missing = append(missing, "DISCORD_CHANNEL_ID")
-	}
+	// DISCORD_GUILD_ID and DISCORD_CHANNEL_ID are now optional
+	// Users can select them dynamically via the web UI
 
 	return missing
 }

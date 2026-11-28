@@ -93,7 +93,7 @@ func main() {
 	webrtcHandler := webrtc.NewHandler(discordConn, cfg.App.WebRTC.STUNServers)
 
 	// Initialize HTTP server with settings from config
-	srv := server.New(cfg.ServerAddr(), cfg.App.Server.StaticDir, webrtcHandler, cfg.YouTubeAPIKey)
+	srv := server.New(cfg.ServerAddr(), cfg.App.Server.StaticDir, webrtcHandler, discordConn, cfg.YouTubeAPIKey)
 
 	// Start services
 	var wg sync.WaitGroup
@@ -107,19 +107,25 @@ func main() {
 		}
 	}()
 
-	// Join voice channel
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		if err := discordConn.JoinVoice(ctx, cfg.DiscordGuildID, cfg.DiscordChannelID, 3); err != nil {
-			log.Printf("Failed to join voice channel: %v", err)
-			cancel()
-		}
+	// Auto-join voice channel if configured in .env (optional - can also select via web UI)
+	if cfg.DiscordGuildID != "" && cfg.DiscordChannelID != "" &&
+		cfg.DiscordGuildID != "your_discord_guild_id" && cfg.DiscordChannelID != "your_discord_channel_id" {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if err := discordConn.JoinVoice(ctx, cfg.DiscordGuildID, cfg.DiscordChannelID, 3); err != nil {
+				log.Printf("Failed to auto-join voice channel: %v", err)
+				log.Println("You can select a voice channel from the web UI")
+			}
+			// Wait for context cancellation
+			<-ctx.Done()
+		}()
+	} else {
+		log.Println("No voice channel configured - select one from the web UI")
+	}
 
-		// Wait for context cancellation
-		<-ctx.Done()
-	}()
-
+	// Wait for context cancellation
+	<-ctx.Done()
 	wg.Wait()
 	log.Println("All tasks completed")
 }

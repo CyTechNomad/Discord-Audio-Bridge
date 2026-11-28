@@ -140,3 +140,118 @@ func (c *Connection) Close() error {
 
 	return nil
 }
+
+// Guild represents a Discord guild (server).
+type Guild struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Icon string `json:"icon"`
+}
+
+// VoiceChannel represents a Discord voice channel.
+type VoiceChannel struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// VoiceStatus represents the current voice connection status.
+type VoiceStatus struct {
+	Connected bool   `json:"connected"`
+	GuildID   string `json:"guild_id,omitempty"`
+	ChannelID string `json:"channel_id,omitempty"`
+	GuildName string `json:"guild_name,omitempty"`
+	ChannelName string `json:"channel_name,omitempty"`
+}
+
+// ListGuilds returns all guilds the bot is a member of.
+func (c *Connection) ListGuilds() ([]Guild, error) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+
+	if c.Session == nil {
+		return nil, fmt.Errorf("discord session not initialized")
+	}
+
+	var guilds []Guild
+	for _, g := range c.Session.State.Guilds {
+		guilds = append(guilds, Guild{
+			ID:   g.ID,
+			Name: g.Name,
+			Icon: g.Icon,
+		})
+	}
+
+	return guilds, nil
+}
+
+// ListVoiceChannels returns all voice channels in a guild.
+func (c *Connection) ListVoiceChannels(guildID string) ([]VoiceChannel, error) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+
+	if c.Session == nil {
+		return nil, fmt.Errorf("discord session not initialized")
+	}
+
+	channels, err := c.Session.GuildChannels(guildID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get guild channels: %w", err)
+	}
+
+	var voiceChannels []VoiceChannel
+	for _, ch := range channels {
+		if ch.Type == discordgo.ChannelTypeGuildVoice {
+			voiceChannels = append(voiceChannels, VoiceChannel{
+				ID:   ch.ID,
+				Name: ch.Name,
+			})
+		}
+	}
+
+	return voiceChannels, nil
+}
+
+// Disconnect disconnects from the current voice channel.
+func (c *Connection) Disconnect() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if c.VoiceConnection == nil {
+		return nil // Not connected, nothing to do
+	}
+
+	if err := c.VoiceConnection.Disconnect(); err != nil {
+		return fmt.Errorf("failed to disconnect: %w", err)
+	}
+
+	c.VoiceConnection = nil
+	c.GuildID = ""
+	c.ChannelID = ""
+
+	log.Println("Disconnected from voice channel")
+	return nil
+}
+
+// GetVoiceStatus returns the current voice connection status.
+func (c *Connection) GetVoiceStatus() VoiceStatus {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+
+	status := VoiceStatus{
+		Connected: c.VoiceConnection != nil && c.VoiceConnection.Ready,
+		GuildID:   c.GuildID,
+		ChannelID: c.ChannelID,
+	}
+
+	// Get guild and channel names if connected
+	if status.Connected && c.Session != nil {
+		if guild, err := c.Session.State.Guild(c.GuildID); err == nil {
+			status.GuildName = guild.Name
+		}
+		if channel, err := c.Session.State.Channel(c.ChannelID); err == nil {
+			status.ChannelName = channel.Name
+		}
+	}
+
+	return status
+}

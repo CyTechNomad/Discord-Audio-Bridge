@@ -6,10 +6,12 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/gorilla/websocket"
 
+	"github.com/CyTechNomad/PipeDream/internal/discord"
 	appwebrtc "github.com/CyTechNomad/PipeDream/internal/webrtc"
 )
 
@@ -18,17 +20,19 @@ type Server struct {
 	addr          string
 	staticDir     string
 	webrtcHandler *appwebrtc.Handler
+	discordConn   *discord.Connection
 	youtubeAPIKey string
 	httpServer    *http.Server
 	upgrader      websocket.Upgrader
 }
 
 // New creates a new Server.
-func New(addr, staticDir string, webrtcHandler *appwebrtc.Handler, youtubeAPIKey string) *Server {
+func New(addr, staticDir string, webrtcHandler *appwebrtc.Handler, discordConn *discord.Connection, youtubeAPIKey string) *Server {
 	return &Server{
 		addr:          addr,
 		staticDir:     staticDir,
 		webrtcHandler: webrtcHandler,
+		discordConn:   discordConn,
 		youtubeAPIKey: youtubeAPIKey,
 		upgrader: websocket.Upgrader{
 			CheckOrigin: func(r *http.Request) bool {
@@ -48,8 +52,13 @@ func (s *Server) Start(ctx context.Context) error {
 	// Handle WebRTC connections
 	mux.HandleFunc("/rtc", s.handleRTC)
 
-	// API key endpoint
+	// API endpoints
 	mux.HandleFunc("/api/youtube-key", s.handleYouTubeKey)
+	mux.HandleFunc("/api/guilds", s.handleGuilds)
+	mux.HandleFunc("/api/guilds/", s.handleGuildChannels)
+	mux.HandleFunc("/api/voice/connect", s.handleVoiceConnect)
+	mux.HandleFunc("/api/voice/disconnect", s.handleVoiceDisconnect)
+	mux.HandleFunc("/api/voice/status", s.handleVoiceStatus)
 
 	s.httpServer = &http.Server{
 		Addr:    s.addr,
@@ -102,4 +111,115 @@ func (s *Server) handleYouTubeKey(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]string{"key": s.youtubeAPIKey})
+}
+
+func (s *Server) handleGuilds(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	guilds, err := s.discordConn.ListGuilds()
+	if err != nil {
+		log.Printf("Error listing guilds: %v", err)
+		http.Error(w, "Failed to list guilds", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(guilds)
+}
+
+func (s *Server) handleGuildChannels(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	// Extract guild ID from path: /api/guilds/{id}/channels
+	path := strings.TrimPrefix(r.URL.Path, "/api/guilds/")
+	parts := strings.Split(path, "/")
+	if len(parts) < 2 || parts[1] != "channels" {
+		http.Error(w, "Invalid path", http.StatusBadRequest)
+		return
+	}
+	guildID := parts[0]
+
+	channels, err := s.discordConn.ListVoiceChannels(guildID)
+	if err != nil {
+		log.Printf("Error listing channels for guild %s: %v", guildID, err)
+		http.Error(w, "Failed to list channels", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(channels)
+}
+
+func (s *Server) handleVoiceConnect(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	var req struct {
+		GuildID   string `json:"guild_id"`
+		ChannelID string `json:"channel_id"`
+	}
+
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "Invalid request body", http.StatusBadRequest)
+		return
+	}
+
+	if req.GuildID == "" || req.ChannelID == "" {
+		http.Error(w, "guild_id and channel_id are required", http.StatusBadRequest)
+		return
+	}
+
+	// Disconnect from current channel if connected
+	if s.discordConn.IsReady() {
+		if err := s.discordConn.Disconnect(); err != nil {
+			log.Printf("Error disconnecting from previous channel: %v", err)
+		}
+	}
+
+	// Join the new channel
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	if err := s.discordConn.JoinVoice(ctx, req.GuildID, req.ChannelID, 3); err != nil {
+		log.Printf("Error joining voice channel: %v", err)
+		http.Error(w, "Failed to join voice channel", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(s.discordConn.GetVoiceStatus())
+}
+
+func (s *Server) handleVoiceDisconnect(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	if err := s.discordConn.Disconnect(); err != nil {
+		log.Printf("Error disconnecting from voice: %v", err)
+		http.Error(w, "Failed to disconnect", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]bool{"success": true})
+}
+
+func (s *Server) handleVoiceStatus(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(s.discordConn.GetVoiceStatus())
 }

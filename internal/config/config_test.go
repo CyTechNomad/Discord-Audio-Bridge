@@ -22,31 +22,31 @@ func TestConfig_Validate(t *testing.T) {
 			expected: []string{},
 		},
 		{
-			name: "all empty",
+			name: "token only - valid (guild/channel optional)",
+			config: Config{
+				DiscordBotToken:  "valid_token",
+				DiscordGuildID:   "",
+				DiscordChannelID: "",
+			},
+			expected: []string{},
+		},
+		{
+			name: "all empty - only token required",
 			config: Config{
 				DiscordBotToken:  "",
 				DiscordGuildID:   "",
 				DiscordChannelID: "",
 			},
-			expected: []string{"DISCORD_BOT_TOKEN", "DISCORD_GUILD_ID", "DISCORD_CHANNEL_ID"},
+			expected: []string{"DISCORD_BOT_TOKEN"},
 		},
 		{
-			name: "all placeholders",
+			name: "all placeholders - only token required",
 			config: Config{
 				DiscordBotToken:  "your_discord_bot_token",
 				DiscordGuildID:   "your_discord_guild_id",
 				DiscordChannelID: "your_discord_channel_id",
 			},
-			expected: []string{"DISCORD_BOT_TOKEN", "DISCORD_GUILD_ID", "DISCORD_CHANNEL_ID"},
-		},
-		{
-			name: "partial valid",
-			config: Config{
-				DiscordBotToken:  "valid_token",
-				DiscordGuildID:   "",
-				DiscordChannelID: "your_discord_channel_id",
-			},
-			expected: []string{"DISCORD_GUILD_ID", "DISCORD_CHANNEL_ID"},
+			expected: []string{"DISCORD_BOT_TOKEN"},
 		},
 		{
 			name: "token placeholder only",

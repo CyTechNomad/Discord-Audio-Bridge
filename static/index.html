@@ -92,14 +92,105 @@
         transition: width 0.1s ease;
         box-shadow: 0 0 8px rgba(114, 137, 218, 0.7);
       }
+      .voice-selector {
+        margin: 15px 0;
+      }
+      .selector-row {
+        display: flex;
+        align-items: center;
+        margin-bottom: 10px;
+      }
+      .selector-row label {
+        width: 120px;
+        font-weight: bold;
+      }
+      .selector-row select {
+        flex: 1;
+        padding: 8px 12px;
+        background-color: #40444b;
+        color: #dcddde;
+        border: 1px solid #4f535c;
+        border-radius: 4px;
+        font-size: 14px;
+        cursor: pointer;
+      }
+      .selector-row select:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+      }
+      .selector-row select:focus {
+        outline: none;
+        border-color: #7289da;
+      }
+      .voice-status {
+        display: flex;
+        align-items: center;
+        margin-top: 15px;
+        padding: 10px;
+        background-color: #40444b;
+        border-radius: 4px;
+      }
+      .status-indicator {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        margin-right: 10px;
+      }
+      .status-indicator.connected {
+        background-color: #43b581;
+        box-shadow: 0 0 8px rgba(67, 181, 129, 0.7);
+      }
+      .status-indicator.disconnected {
+        background-color: #f04747;
+      }
+      .status-indicator.connecting {
+        background-color: #faa61a;
+        animation: pulse 1s infinite;
+      }
+      @keyframes pulse {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.5; }
+      }
     </style>
   </head>
   <body>
     <h1>Discord Music Streamer</h1>
 
-    <div class="step" id="step1">
+    <div class="step" id="step0">
       <div class="step-header">
         <div class="step-number">1</div>
+        <div class="step-title">Select Voice Channel</div>
+      </div>
+      <div class="step-content">
+        <p>Choose which Discord server and voice channel to stream audio to.</p>
+        <div class="voice-selector">
+          <div class="selector-row">
+            <label for="guildSelect">Server:</label>
+            <select id="guildSelect" disabled>
+              <option value="">Loading servers...</option>
+            </select>
+          </div>
+          <div class="selector-row">
+            <label for="channelSelect">Voice Channel:</label>
+            <select id="channelSelect" disabled>
+              <option value="">Select a server first</option>
+            </select>
+          </div>
+          <div class="selector-row" style="margin-top: 15px;">
+            <button id="connectVoiceBtn" disabled>Connect</button>
+            <button id="disconnectVoiceBtn" disabled>Disconnect</button>
+          </div>
+        </div>
+        <div id="voiceStatus" class="voice-status">
+          <span class="status-indicator disconnected"></span>
+          <span id="voiceStatusText">Not connected</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="step" id="step1">
+      <div class="step-header">
+        <div class="step-number">2</div>
         <div class="step-title">Prepare Your Audio</div>
       </div>
       <div class="step-content">
@@ -123,8 +214,8 @@
 
     <div class="step" id="step2">
       <div class="step-header">
-        <div class="step-number">2</div>
-        <div class="step-title">Connect to Discord</div>
+        <div class="step-number">3</div>
+        <div class="step-title">Start Streaming</div>
       </div>
       <div class="step-content">
         <p>
@@ -138,7 +229,7 @@
 
     <div class="step" id="step3">
       <div class="step-header">
-        <div class="step-number">3</div>
+        <div class="step-number">4</div>
         <div class="step-title">Audio Streaming</div>
       </div>
       <div class="step-content">
@@ -165,6 +256,146 @@
       let isStreaming = false;
       let pendingCandidates = [];
       let visualizationFrame;
+      let currentVoiceStatus = { connected: false };
+
+      // Voice channel selection functions
+      async function loadGuilds() {
+        const guildSelect = document.getElementById("guildSelect");
+        try {
+          const response = await fetch("/api/guilds");
+          if (!response.ok) throw new Error("Failed to fetch guilds");
+          const guilds = await response.json();
+          
+          guildSelect.innerHTML = '<option value="">Select a server...</option>';
+          guilds.forEach(guild => {
+            const option = document.createElement("option");
+            option.value = guild.id;
+            option.textContent = guild.name;
+            guildSelect.appendChild(option);
+          });
+          guildSelect.disabled = false;
+        } catch (error) {
+          console.error("Error loading guilds:", error);
+          guildSelect.innerHTML = '<option value="">Failed to load servers</option>';
+        }
+      }
+
+      async function loadChannels(guildId) {
+        const channelSelect = document.getElementById("channelSelect");
+        if (!guildId) {
+          channelSelect.innerHTML = '<option value="">Select a server first</option>';
+          channelSelect.disabled = true;
+          document.getElementById("connectVoiceBtn").disabled = true;
+          return;
+        }
+
+        channelSelect.innerHTML = '<option value="">Loading channels...</option>';
+        channelSelect.disabled = true;
+
+        try {
+          const response = await fetch(`/api/guilds/${guildId}/channels`);
+          if (!response.ok) throw new Error("Failed to fetch channels");
+          const channels = await response.json();
+          
+          channelSelect.innerHTML = '<option value="">Select a channel...</option>';
+          channels.forEach(channel => {
+            const option = document.createElement("option");
+            option.value = channel.id;
+            option.textContent = channel.name;
+            channelSelect.appendChild(option);
+          });
+          channelSelect.disabled = false;
+        } catch (error) {
+          console.error("Error loading channels:", error);
+          channelSelect.innerHTML = '<option value="">Failed to load channels</option>';
+        }
+      }
+
+      async function connectVoice() {
+        const guildId = document.getElementById("guildSelect").value;
+        const channelId = document.getElementById("channelSelect").value;
+        
+        if (!guildId || !channelId) return;
+
+        setVoiceStatus("connecting", "Connecting...");
+        document.getElementById("connectVoiceBtn").disabled = true;
+
+        try {
+          const response = await fetch("/api/voice/connect", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ guild_id: guildId, channel_id: channelId })
+          });
+
+          if (!response.ok) throw new Error("Failed to connect");
+          
+          const status = await response.json();
+          currentVoiceStatus = status;
+          updateVoiceStatusUI(status);
+        } catch (error) {
+          console.error("Error connecting to voice:", error);
+          setVoiceStatus("disconnected", "Failed to connect");
+          document.getElementById("connectVoiceBtn").disabled = false;
+        }
+      }
+
+      async function disconnectVoice() {
+        document.getElementById("disconnectVoiceBtn").disabled = true;
+        setVoiceStatus("connecting", "Disconnecting...");
+
+        try {
+          const response = await fetch("/api/voice/disconnect", {
+            method: "POST"
+          });
+
+          if (!response.ok) throw new Error("Failed to disconnect");
+          
+          currentVoiceStatus = { connected: false };
+          setVoiceStatus("disconnected", "Not connected");
+          document.getElementById("connectVoiceBtn").disabled = false;
+        } catch (error) {
+          console.error("Error disconnecting:", error);
+          setVoiceStatus("connected", "Failed to disconnect");
+        }
+        document.getElementById("disconnectVoiceBtn").disabled = false;
+      }
+
+      async function checkVoiceStatus() {
+        try {
+          const response = await fetch("/api/voice/status");
+          if (!response.ok) return;
+          
+          const status = await response.json();
+          currentVoiceStatus = status;
+          updateVoiceStatusUI(status);
+        } catch (error) {
+          console.error("Error checking voice status:", error);
+        }
+      }
+
+      function updateVoiceStatusUI(status) {
+        if (status.connected) {
+          const channelName = status.channel_name || "Unknown";
+          const guildName = status.guild_name || "Unknown";
+          setVoiceStatus("connected", `Connected to ${channelName} in ${guildName}`);
+          document.getElementById("connectVoiceBtn").disabled = true;
+          document.getElementById("disconnectVoiceBtn").disabled = false;
+          document.getElementById("startButton").disabled = false;
+        } else {
+          setVoiceStatus("disconnected", "Not connected");
+          document.getElementById("connectVoiceBtn").disabled = !document.getElementById("channelSelect").value;
+          document.getElementById("disconnectVoiceBtn").disabled = true;
+          document.getElementById("startButton").disabled = true;
+        }
+      }
+
+      function setVoiceStatus(state, text) {
+        const indicator = document.querySelector(".status-indicator");
+        const statusText = document.getElementById("voiceStatusText");
+        
+        indicator.className = "status-indicator " + state;
+        statusText.textContent = text;
+      }
 
       // Helper function to update status with consistent formatting
       function updateStatus(message) {
@@ -513,7 +744,22 @@
           .getElementById("stopButton")
           .addEventListener("click", stopStreaming);
 
-        // Initialize steps
+        // Voice selector handlers
+        document.getElementById("guildSelect").addEventListener("change", (e) => {
+          loadChannels(e.target.value);
+        });
+        document.getElementById("channelSelect").addEventListener("change", (e) => {
+          document.getElementById("connectVoiceBtn").disabled = !e.target.value || currentVoiceStatus.connected;
+        });
+        document.getElementById("connectVoiceBtn").addEventListener("click", connectVoice);
+        document.getElementById("disconnectVoiceBtn").addEventListener("click", disconnectVoice);
+
+        // Initialize voice selector
+        loadGuilds();
+        checkVoiceStatus();
+
+        // Disable start button until connected to voice
+        document.getElementById("startButton").disabled = true;
       });
     </script>
   </body>
