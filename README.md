@@ -70,6 +70,7 @@ cp config.yaml.example config.yaml
 | `server.port` | Web server port | `8080` |
 | `server.static_dir` | Static files directory | `./static` |
 | `webrtc.stun_servers` | STUN servers for NAT traversal | Google's public STUN |
+| `discord.stabilization_delay_ms` | Delay before joining voice channel (ms) | `2000` |
 
 Example `config.yaml`:
 
@@ -81,6 +82,9 @@ server:
 webrtc:
   stun_servers:
     - "stun:stun.l.google.com:19302"
+
+discord:
+  stabilization_delay_ms: 2000
 ```
 
 ## Download
