@@ -1,0 +1,8 @@
+.git
+.gitignore
+.env
+*.md
+builds/
+vendor/
+config.yaml
+*.exe
