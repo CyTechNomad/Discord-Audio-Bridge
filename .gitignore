@@ -3,3 +3,4 @@
 
 # Ingore Build files
 builds/
+config.yaml

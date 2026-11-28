@@ -1,0 +1,18 @@
+# Discord Audio Bridge Configuration
+# Copy this file to config.yaml and modify as needed.
+# All settings have sensible defaults - this file is optional.
+
+# HTTP Server settings
+server:
+  # Port to run the web server on
+  port: 8080
+  
+  # Directory containing static web files (index.html, mixer.html, etc.)
+  static_dir: "./static"
+
+# WebRTC settings
+webrtc:
+  # STUN servers for NAT traversal
+  # You can use public STUN servers or your own
+  stun_servers:
+    - "stun:stun.l.google.com:19302"

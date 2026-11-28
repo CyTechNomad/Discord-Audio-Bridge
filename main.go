@@ -38,9 +38,6 @@ func main() {
 		os.Exit(0)
 	}
 
-	// Print startup banner
-	printBanner()
-
 	// Check for updates in background (non-blocking)
 	go func() {
 		u := updater.New(version)
@@ -55,6 +52,9 @@ func main() {
 		log.Println(warning)
 		log.Println("Continuing with existing environment variables...")
 	}
+
+	// Print startup banner with configured port
+	printBanner(cfg.App.Server.Port)
 
 	if missing := cfg.Validate(); len(missing) > 0 {
 		log.Println("ERROR: Missing required environment variables:")
@@ -89,11 +89,11 @@ func main() {
 
 	log.Println("Discord session created successfully")
 
-	// Initialize WebRTC handler
-	webrtcHandler := webrtc.NewHandler(discordConn)
+	// Initialize WebRTC handler with STUN servers from config
+	webrtcHandler := webrtc.NewHandler(discordConn, cfg.App.WebRTC.STUNServers)
 
-	// Initialize HTTP server
-	srv := server.New(":8080", webrtcHandler, cfg.YouTubeAPIKey)
+	// Initialize HTTP server with settings from config
+	srv := server.New(cfg.ServerAddr(), cfg.App.Server.StaticDir, webrtcHandler, cfg.YouTubeAPIKey)
 
 	// Start services
 	var wg sync.WaitGroup
@@ -124,13 +124,13 @@ func main() {
 	log.Println("All tasks completed")
 }
 
-func printBanner() {
+func printBanner(port int) {
 	fmt.Println("╔═══════════════════════════════════════════╗")
 	fmt.Println("║       Discord Audio Bridge                ║")
 	fmt.Printf("║       Version: %-26s ║\n", version)
 	fmt.Println("╠═══════════════════════════════════════════╣")
-	fmt.Println("║  Web UI:     http://localhost:8080        ║")
-	fmt.Println("║  Mixer:      http://localhost:8080/mixer  ║")
+	fmt.Printf("║  Web UI:     http://localhost:%-12s ║\n", fmt.Sprintf("%d", port))
+	fmt.Printf("║  Mixer:      http://localhost:%d/mixer  ║\n", port)
 	fmt.Println("╚═══════════════════════════════════════════╝")
 	fmt.Println()
 }

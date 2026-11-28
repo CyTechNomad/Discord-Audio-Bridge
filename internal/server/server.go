@@ -16,6 +16,7 @@ import (
 // Server is the HTTP server that serves static files and handles WebRTC signaling.
 type Server struct {
 	addr          string
+	staticDir     string
 	webrtcHandler *appwebrtc.Handler
 	youtubeAPIKey string
 	httpServer    *http.Server
@@ -23,9 +24,10 @@ type Server struct {
 }
 
 // New creates a new Server.
-func New(addr string, webrtcHandler *appwebrtc.Handler, youtubeAPIKey string) *Server {
+func New(addr, staticDir string, webrtcHandler *appwebrtc.Handler, youtubeAPIKey string) *Server {
 	return &Server{
 		addr:          addr,
+		staticDir:     staticDir,
 		webrtcHandler: webrtcHandler,
 		youtubeAPIKey: youtubeAPIKey,
 		upgrader: websocket.Upgrader{
@@ -41,7 +43,7 @@ func (s *Server) Start(ctx context.Context) error {
 	mux := http.NewServeMux()
 
 	// Serve static files
-	mux.Handle("/", http.FileServer(http.Dir("./static")))
+	mux.Handle("/", http.FileServer(http.Dir(s.staticDir)))
 
 	// Handle WebRTC connections
 	mux.HandleFunc("/rtc", s.handleRTC)

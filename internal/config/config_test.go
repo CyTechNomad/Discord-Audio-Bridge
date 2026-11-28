@@ -2,6 +2,7 @@ package config
 
 import (
 	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -155,5 +156,133 @@ func TestLoad(t *testing.T) {
 	}
 	if cfg.YouTubeAPIKey != "test_yt_key" {
 		t.Errorf("YouTubeAPIKey = %s, expected test_yt_key", cfg.YouTubeAPIKey)
+	}
+}
+
+func TestDefaultAppConfig(t *testing.T) {
+	cfg := DefaultAppConfig()
+
+	if cfg.Server.Port != 8080 {
+		t.Errorf("Default port = %d, expected 8080", cfg.Server.Port)
+	}
+	if cfg.Server.StaticDir != "./static" {
+		t.Errorf("Default static_dir = %s, expected ./static", cfg.Server.StaticDir)
+	}
+	if len(cfg.WebRTC.STUNServers) != 1 || cfg.WebRTC.STUNServers[0] != "stun:stun.l.google.com:19302" {
+		t.Errorf("Default stun_servers = %v, expected [stun:stun.l.google.com:19302]", cfg.WebRTC.STUNServers)
+	}
+}
+
+func TestLoadAppConfig_FileNotFound(t *testing.T) {
+	cfg, err := LoadAppConfig("nonexistent.yaml")
+	if err != nil {
+		t.Errorf("LoadAppConfig should not return error for missing file, got: %v", err)
+	}
+
+	// Should return defaults
+	if cfg.Server.Port != 8080 {
+		t.Errorf("Port = %d, expected default 8080", cfg.Server.Port)
+	}
+}
+
+func TestLoadAppConfig_ValidFile(t *testing.T) {
+	// Create a temp config file
+	tmpDir := t.TempDir()
+	configPath := filepath.Join(tmpDir, "config.yaml")
+
+	configContent := `
+server:
+  port: 9000
+  static_dir: "/custom/static"
+webrtc:
+  stun_servers:
+    - "stun:stun1.example.com:3478"
+    - "stun:stun2.example.com:3478"
+`
+	if err := os.WriteFile(configPath, []byte(configContent), 0644); err != nil {
+		t.Fatalf("Failed to write test config: %v", err)
+	}
+
+	cfg, err := LoadAppConfig(configPath)
+	if err != nil {
+		t.Fatalf("LoadAppConfig returned error: %v", err)
+	}
+
+	if cfg.Server.Port != 9000 {
+		t.Errorf("Port = %d, expected 9000", cfg.Server.Port)
+	}
+	if cfg.Server.StaticDir != "/custom/static" {
+		t.Errorf("StaticDir = %s, expected /custom/static", cfg.Server.StaticDir)
+	}
+	if len(cfg.WebRTC.STUNServers) != 2 {
+		t.Errorf("STUNServers count = %d, expected 2", len(cfg.WebRTC.STUNServers))
+	}
+	if cfg.WebRTC.STUNServers[0] != "stun:stun1.example.com:3478" {
+		t.Errorf("STUNServers[0] = %s, expected stun:stun1.example.com:3478", cfg.WebRTC.STUNServers[0])
+	}
+}
+
+func TestLoadAppConfig_PartialConfig(t *testing.T) {
+	// Create a temp config file with only port
+	tmpDir := t.TempDir()
+	configPath := filepath.Join(tmpDir, "config.yaml")
+
+	configContent := `
+server:
+  port: 3000
+`
+	if err := os.WriteFile(configPath, []byte(configContent), 0644); err != nil {
+		t.Fatalf("Failed to write test config: %v", err)
+	}
+
+	cfg, err := LoadAppConfig(configPath)
+	if err != nil {
+		t.Fatalf("LoadAppConfig returned error: %v", err)
+	}
+
+	// Custom value
+	if cfg.Server.Port != 3000 {
+		t.Errorf("Port = %d, expected 3000", cfg.Server.Port)
+	}
+
+	// Should keep defaults for unspecified values
+	if cfg.Server.StaticDir != "./static" {
+		t.Errorf("StaticDir = %s, expected default ./static", cfg.Server.StaticDir)
+	}
+	if len(cfg.WebRTC.STUNServers) != 1 {
+		t.Errorf("STUNServers count = %d, expected default 1", len(cfg.WebRTC.STUNServers))
+	}
+}
+
+func TestLoadAppConfig_InvalidYAML(t *testing.T) {
+	tmpDir := t.TempDir()
+	configPath := filepath.Join(tmpDir, "config.yaml")
+
+	invalidContent := `
+server:
+  port: "not a number"
+  invalid yaml here
+`
+	if err := os.WriteFile(configPath, []byte(invalidContent), 0644); err != nil {
+		t.Fatalf("Failed to write test config: %v", err)
+	}
+
+	_, err := LoadAppConfig(configPath)
+	if err == nil {
+		t.Error("LoadAppConfig should return error for invalid YAML")
+	}
+}
+
+func TestConfig_ServerAddr(t *testing.T) {
+	cfg := &Config{
+		App: AppConfig{
+			Server: ServerConfig{
+				Port: 9090,
+			},
+		},
+	}
+
+	if addr := cfg.ServerAddr(); addr != ":9090" {
+		t.Errorf("ServerAddr() = %s, expected :9090", addr)
 	}
 }

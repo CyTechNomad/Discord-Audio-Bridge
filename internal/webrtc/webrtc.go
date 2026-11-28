@@ -24,15 +24,18 @@ type Handler struct {
 }
 
 // NewHandler creates a new WebRTC handler.
-func NewHandler(audioSender AudioSender) *Handler {
+func NewHandler(audioSender AudioSender, stunServers []string) *Handler {
+	iceServers := []webrtc.ICEServer{}
+	for _, server := range stunServers {
+		iceServers = append(iceServers, webrtc.ICEServer{
+			URLs: []string{server},
+		})
+	}
+
 	return &Handler{
 		audioSender: audioSender,
 		config: webrtc.Configuration{
-			ICEServers: []webrtc.ICEServer{
-				{
-					URLs: []string{"stun:stun.l.google.com:19302"},
-				},
-			},
+			ICEServers: iceServers,
 		},
 	}
 }
