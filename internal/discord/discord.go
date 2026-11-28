@@ -13,15 +13,16 @@ import (
 
 // Connection manages the Discord bot session and voice connection.
 type Connection struct {
-	Session         *discordgo.Session
-	VoiceConnection *discordgo.VoiceConnection
-	GuildID         string
-	ChannelID       string
-	mu              sync.RWMutex
+	Session            *discordgo.Session
+	VoiceConnection    *discordgo.VoiceConnection
+	GuildID            string
+	ChannelID          string
+	stabilizationDelay time.Duration
+	mu                 sync.RWMutex
 }
 
 // New creates a new Discord connection with the given bot token.
-func New(token string) (*Connection, error) {
+func New(token string, stabilizationDelayMs int) (*Connection, error) {
 	session, err := discordgo.New("Bot " + token)
 	if err != nil {
 		return nil, fmt.Errorf("error creating Discord session: %w", err)
@@ -36,17 +37,17 @@ func New(token string) (*Connection, error) {
 	}
 
 	return &Connection{
-		Session: session,
+		Session:            session,
+		stabilizationDelay: time.Duration(stabilizationDelayMs) * time.Millisecond,
 	}, nil
 }
 
 // JoinVoice joins a voice channel with retry logic.
 func (c *Connection) JoinVoice(ctx context.Context, guildID, channelID string, maxRetries int) error {
-	c.GuildID = guildID
-	c.ChannelID = channelID
-
 	// Wait for Discord connection to stabilize
-	time.Sleep(2 * time.Second)
+	if c.stabilizationDelay > 0 {
+		time.Sleep(c.stabilizationDelay)
+	}
 
 	var vc *discordgo.VoiceConnection
 	var err error
@@ -85,9 +86,11 @@ func (c *Connection) JoinVoice(ctx context.Context, guildID, channelID string, m
 
 	c.mu.Lock()
 	c.VoiceConnection = vc
+	c.GuildID = guildID
+	c.ChannelID = channelID
 	c.mu.Unlock()
 
-	fmt.Println("Joined voice channel successfully")
+	log.Println("Joined voice channel successfully")
 	return nil
 }
 

@@ -21,10 +21,16 @@ type WebRTCConfig struct {
 	STUNServers []string `yaml:"stun_servers"`
 }
 
+// DiscordConfig holds Discord-specific settings.
+type DiscordConfig struct {
+	StabilizationDelay int `yaml:"stabilization_delay_ms"`
+}
+
 // AppConfig holds settings loaded from config.yaml.
 type AppConfig struct {
-	Server ServerConfig `yaml:"server"`
-	WebRTC WebRTCConfig `yaml:"webrtc"`
+	Server  ServerConfig  `yaml:"server"`
+	WebRTC  WebRTCConfig  `yaml:"webrtc"`
+	Discord DiscordConfig `yaml:"discord"`
 }
 
 // Config holds the application configuration loaded from environment variables.
@@ -46,15 +52,14 @@ func DefaultAppConfig() AppConfig {
 		WebRTC: WebRTCConfig{
 			STUNServers: []string{"stun:stun.l.google.com:19302"},
 		},
+		Discord: DiscordConfig{
+			StabilizationDelay: 2000, // 2 seconds default
+		},
 	}
 }
 
-// Placeholders that indicate unconfigured values
-var placeholders = map[string]string{
-	"DISCORD_BOT_TOKEN":  "your_discord_bot_token",
-	"DISCORD_GUILD_ID":   "your_discord_guild_id",
-	"DISCORD_CHANNEL_ID": "your_discord_channel_id",
-}
+// Placeholder that indicates unconfigured bot token
+const botTokenPlaceholder = "your_discord_bot_token"
 
 // LoadAppConfig loads application settings from a YAML config file.
 // If the file doesn't exist, it returns the default configuration.
@@ -84,6 +89,9 @@ func LoadAppConfig(path string) (AppConfig, error) {
 	}
 	if len(fileCfg.WebRTC.STUNServers) > 0 {
 		cfg.WebRTC.STUNServers = fileCfg.WebRTC.STUNServers
+	}
+	if fileCfg.Discord.StabilizationDelay != 0 {
+		cfg.Discord.StabilizationDelay = fileCfg.Discord.StabilizationDelay
 	}
 
 	return cfg, nil
@@ -120,10 +128,10 @@ func Load() (*Config, string) {
 func (c *Config) Validate() []string {
 	var missing []string
 
-	if c.DiscordBotToken == "" || c.DiscordBotToken == placeholders["DISCORD_BOT_TOKEN"] {
+	if c.DiscordBotToken == "" || c.DiscordBotToken == botTokenPlaceholder {
 		missing = append(missing, "DISCORD_BOT_TOKEN")
 	}
-	// DISCORD_GUILD_ID and DISCORD_CHANNEL_ID are now optional
+	// DISCORD_GUILD_ID and DISCORD_CHANNEL_ID are optional
 	// Users can select them dynamically via the web UI
 
 	return missing

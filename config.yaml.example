@@ -16,3 +16,9 @@ webrtc:
   # You can use public STUN servers or your own
   stun_servers:
     - "stun:stun.l.google.com:19302"
+
+# Discord settings
+discord:
+  # Delay in milliseconds before joining voice channel
+  # Allows the Discord connection to stabilize
+  stabilization_delay_ms: 2000

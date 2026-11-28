@@ -65,7 +65,7 @@ func (h *Handler) HandleConnection(conn *websocket.Conn) {
 	})
 
 	// Handle incoming audio tracks
-	peerConnection.OnTrack(func(track *webrtc.TrackRemote, receiver *webrtc.RTPReceiver) {
+	peerConnection.OnTrack(func(track *webrtc.TrackRemote, _ *webrtc.RTPReceiver) {
 		h.handleTrack(track)
 	})
 

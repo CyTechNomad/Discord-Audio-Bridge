@@ -81,7 +81,7 @@ func main() {
 	}()
 
 	// Initialize Discord connection
-	discordConn, err := discord.New(cfg.DiscordBotToken)
+	discordConn, err := discord.New(cfg.DiscordBotToken, cfg.App.Discord.StabilizationDelay)
 	if err != nil {
 		log.Fatalf("Failed to create Discord session: %v", err)
 	}
@@ -110,15 +110,11 @@ func main() {
 	// Auto-join voice channel if configured in .env (optional - can also select via web UI)
 	if cfg.DiscordGuildID != "" && cfg.DiscordChannelID != "" &&
 		cfg.DiscordGuildID != "your_discord_guild_id" && cfg.DiscordChannelID != "your_discord_channel_id" {
-		wg.Add(1)
 		go func() {
-			defer wg.Done()
 			if err := discordConn.JoinVoice(ctx, cfg.DiscordGuildID, cfg.DiscordChannelID, 3); err != nil {
 				log.Printf("Failed to auto-join voice channel: %v", err)
 				log.Println("You can select a voice channel from the web UI")
 			}
-			// Wait for context cancellation
-			<-ctx.Done()
 		}()
 	} else {
 		log.Println("No voice channel configured - select one from the web UI")
@@ -135,7 +131,7 @@ func printBanner(port int) {
 	fmt.Println("║       Discord Audio Bridge                ║")
 	fmt.Printf("║       Version: %-26s ║\n", version)
 	fmt.Println("╠═══════════════════════════════════════════╣")
-	fmt.Printf("║  Web UI:     http://localhost:%-12s ║\n", fmt.Sprintf("%d", port))
+	fmt.Printf("║  Web UI:     http://localhost:%-12d ║\n", port)
 	fmt.Printf("║  Mixer:      http://localhost:%d/mixer  ║\n", port)
 	fmt.Println("╚═══════════════════════════════════════════╝")
 	fmt.Println()
