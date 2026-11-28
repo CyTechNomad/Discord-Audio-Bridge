@@ -151,6 +151,18 @@
         0%, 100% { opacity: 1; }
         50% { opacity: 0.5; }
       }
+      .shutdown-container {
+        position: fixed;
+        bottom: 20px;
+        right: 20px;
+      }
+      .shutdown-btn {
+        background-color: #f04747;
+        padding: 12px 20px;
+      }
+      .shutdown-btn:hover {
+        background-color: #d63a3a;
+      }
     </style>
   </head>
   <body>
@@ -395,6 +407,35 @@
         
         indicator.className = "status-indicator " + state;
         statusText.textContent = text;
+      }
+
+      async function shutdownServer() {
+        if (!confirm("Are you sure you want to shutdown the server?")) {
+          return;
+        }
+
+        try {
+          const response = await fetch("/api/shutdown", { method: "POST" });
+          if (response.ok) {
+            document.body.innerHTML = `
+              <div style="display: flex; flex-direction: column; justify-content: center; align-items: center; height: 100vh; text-align: center;">
+                <div style="font-size: 24px; margin-bottom: 20px;">✓ Server has been shut down</div>
+                <div style="color: #72767d;">You can close this tab now</div>
+              </div>
+            `;
+            // Try to close the window (only works if opened by script)
+            setTimeout(() => window.close(), 1000);
+          }
+        } catch (error) {
+          // Connection refused means server already shut down
+          document.body.innerHTML = `
+            <div style="display: flex; flex-direction: column; justify-content: center; align-items: center; height: 100vh; text-align: center;">
+              <div style="font-size: 24px; margin-bottom: 20px;">✓ Server has been shut down</div>
+              <div style="color: #72767d;">You can close this tab now</div>
+            </div>
+          `;
+          setTimeout(() => window.close(), 1000);
+        }
       }
 
       // Helper function to update status with consistent formatting
@@ -758,9 +799,15 @@
         loadGuilds();
         checkVoiceStatus();
 
+        // Shutdown button
+        document.getElementById("shutdownBtn").addEventListener("click", shutdownServer);
+
         // Disable start button until connected to voice
         document.getElementById("startButton").disabled = true;
       });
     </script>
+    <div class="shutdown-container">
+      <button id="shutdownBtn" class="shutdown-btn">Shutdown Server</button>
+    </div>
   </body>
 </html>

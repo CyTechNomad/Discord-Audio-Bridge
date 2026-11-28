@@ -93,7 +93,7 @@ func main() {
 	webrtcHandler := webrtc.NewHandler(discordConn, cfg.App.WebRTC.STUNServers)
 
 	// Initialize HTTP server with settings from config
-	srv := server.New(cfg.ServerAddr(), cfg.App.Server.StaticDir, webrtcHandler, discordConn, cfg.YouTubeAPIKey)
+	srv := server.New(cfg.ServerAddr(), cfg.App.Server.StaticDir, webrtcHandler, discordConn, cfg.YouTubeAPIKey, cancel)
 
 	// Start services
 	var wg sync.WaitGroup

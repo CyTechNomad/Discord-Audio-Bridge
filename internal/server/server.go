@@ -24,16 +24,18 @@ type Server struct {
 	youtubeAPIKey string
 	httpServer    *http.Server
 	upgrader      websocket.Upgrader
+	shutdownFunc  func() // Function to trigger app shutdown
 }
 
 // New creates a new Server.
-func New(addr, staticDir string, webrtcHandler *appwebrtc.Handler, discordConn *discord.Connection, youtubeAPIKey string) *Server {
+func New(addr, staticDir string, webrtcHandler *appwebrtc.Handler, discordConn *discord.Connection, youtubeAPIKey string, shutdownFunc func()) *Server {
 	return &Server{
 		addr:          addr,
 		staticDir:     staticDir,
 		webrtcHandler: webrtcHandler,
 		discordConn:   discordConn,
 		youtubeAPIKey: youtubeAPIKey,
+		shutdownFunc:  shutdownFunc,
 		upgrader: websocket.Upgrader{
 			CheckOrigin: func(r *http.Request) bool {
 				return true // Allow all origins in development
@@ -59,6 +61,7 @@ func (s *Server) Start(ctx context.Context) error {
 	mux.HandleFunc("/api/voice/connect", s.handleVoiceConnect)
 	mux.HandleFunc("/api/voice/disconnect", s.handleVoiceDisconnect)
 	mux.HandleFunc("/api/voice/status", s.handleVoiceStatus)
+	mux.HandleFunc("/api/shutdown", s.handleShutdown)
 
 	s.httpServer = &http.Server{
 		Addr:    s.addr,
@@ -222,4 +225,24 @@ func (s *Server) handleVoiceStatus(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(s.discordConn.GetVoiceStatus())
+}
+
+func (s *Server) handleShutdown(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	log.Println("Shutdown requested via web UI")
+
+	// Schedule shutdown after response is sent
+	defer func() {
+		if s.shutdownFunc != nil {
+			// Small delay to ensure response is flushed
+			time.AfterFunc(100*time.Millisecond, s.shutdownFunc)
+		}
+	}()
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]bool{"success": true})
 }
